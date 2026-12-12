@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="GPU I/O Die Ethernet-to-Ethernet Hairpin / Port-to-Port Forwarding 流量模型的应用需求、公开方案与芯片架构研究框架。">
+<title>GPU I/O Die Ethernet Hairpin：应用需求与架构研究框架</title>
+<style>
+:root{--bg:#f4f7fb;--paper:#fff;--ink:#17283f;--muted:#5b6b80;--line:#dce5ef;--blue:#176b91;--teal:#16877d;--soft:#eaf3f8;--warn:#fff6e6;--warnline:#e8c77d;--code:#101d2d}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.78 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.hero{background:linear-gradient(125deg,#142b49,#126b78);color:#fff;padding:58px 24px 48px}.hero-inner,main,footer{max-width:1120px;margin:auto}.eyebrow{font-size:13px;letter-spacing:.12em;text-transform:uppercase;opacity:.78}.hero h1{font-size:clamp(28px,4vw,43px);line-height:1.25;margin:14px 0}.hero p{max-width:850px;margin:0;color:#e2edf4;font-size:17px}.meta{display:flex;flex-wrap:wrap;gap:9px;margin-top:24px}.pill{border:1px solid #ffffff55;border-radius:99px;padding:4px 11px;font-size:12px;color:#eef7fa}
+.layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:28px;max-width:1280px;margin:30px auto;padding:0 22px}.toc{position:sticky;top:18px;align-self:start;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px;max-height:calc(100vh - 36px);overflow:auto}.toc strong{display:block;margin-bottom:10px}.toc a{display:block;color:var(--muted);text-decoration:none;font-size:13px;padding:5px 0}.toc a:hover{color:var(--blue)}main{min-width:0;margin:0}.section{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin-bottom:18px;box-shadow:0 4px 18px #1d35500a}.section h2{font-size:24px;line-height:1.35;margin:0 0 18px;padding-bottom:12px;border-bottom:1px solid var(--line)}h3{font-size:18px;margin:25px 0 10px}p{margin:10px 0}.lead{font-size:17px;color:#30465f}.muted,.caption{color:var(--muted);font-size:13px}.callout{padding:15px 18px;border-left:4px solid var(--blue);background:var(--soft);border-radius:0 10px 10px 0;margin:17px 0}.caution{background:var(--warn);border-left-color:var(--warnline)}table{border-collapse:collapse;width:100%;font-size:14px;margin:14px 0 20px}th,td{border:1px solid var(--line);padding:10px 12px;text-align:left;vertical-align:top}th{background:#edf3f8;font-weight:650}pre{background:var(--code);color:#e4edf7;padding:18px;border-radius:11px;overflow:auto;font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}.flow div{border:1px solid var(--line);border-radius:10px;padding:13px;background:#fbfdff}.flow b{display:block;color:var(--blue);margin-bottom:5px}.tag{display:inline-block;background:#e7f2f5;color:#17647b;border-radius:5px;padding:2px 7px;font-size:12px;margin-right:5px}.source{overflow-wrap:anywhere}.source li{margin:9px 0}.source a{color:#126b91}.status{font-weight:700;color:#8a5a00}.footer{color:var(--muted);font-size:13px;padding:8px 22px 42px}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.two>div{border:1px solid var(--line);border-radius:12px;padding:16px}.kpi{font-size:24px;font-weight:750;color:var(--blue)}@media(max-width:850px){.layout{display:block}.toc{position:relative;top:auto;max-height:none;margin-bottom:18px}.section{padding:22px 19px}.flow,.two{grid-template-columns:1fr}}@media print{body{background:#fff}.hero{padding:30px}.layout{display:block;margin:0}.toc{display:none}.section{break-inside:avoid;box-shadow:none}.section a{color:#000;text-decoration:underline}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="hero-inner">
+<div class="eyebrow">GPU CHIPLET · I/O DIE · NETWORK FABRIC</div>
+<h1>GPU I/O Die Ethernet Hairpin<br>应用需求与架构研究框架</h1>
+<p>从 GPU Endpoint 的传统 UCIe↔Ethernet 数据通路，扩展到 Ethernet↔Ethernet Port-to-Port Forwarding。先验证应用需求，再对标公开产品、论文与专利，最后回到 I/O Die 的数据通路、Buffer、NoC、流控与产品定位。</p>
+<div class="meta"><span class="pill">研究启动稿</span><span class="pill">2026-12-12</span><span class="pill">事实 / 推断分层</span><span class="pill">持续迭代文档</span></div>
+</div></header>
+<div class="layout">
+<nav class="toc"><strong>目录</strong>
+<a href="#summary">执行摘要</a><a href="#scope">1. 研究对象与术语</a><a href="#baseline">2. 当前与新增流量模型</a><a href="#demand">3. 应用需求：拓扑与通信模式</a><a href="#cases">4. 公开产品、专利与论文</a><a href="#compare">5. 方案对比维度</a><a href="#design">6. I/O Die 设计问题</a><a href="#capacity">7. 带宽与资源初算</a><a href="#roadmap">8. 研究路线与交付</a><a href="#conclusion">9. 阶段性判断</a><a href="#sources">参考资料与证据边界</a>
+</nav>
+<main>
+<section class="section" id="summary"><h2>执行摘要</h2>
+<p class="lead">本课题研究 GPU I/O Die 是否应在常规 GPU 注入/接收路径之外，增加 Ethernet ingress 到另一 Ethernet egress 的片上转发能力，使 GPU 节点在特定拓扑中兼任网络中间转发节点。</p>
+<div class="callout"><b>核心问题：</b>不是简单增加一条 RX→TX 旁路，而是确认哪些网络拓扑确实会让 GPU Endpoint 承担 Transit Traffic；如果需要，如何在不干扰 GPU 注入/接收流量的前提下，完成路由、缓存、仲裁、流控、隔离与故障收敛。</div>
+<p>研究推进分为五步：①应用与拓扑需求；②论文、专利、产品证据；③不同实现方案的细节对比；④结合目标 I/O Die 做架构和资源评估；⑤趋势判断与产品建议。</p>
+<div class="two"><div><div class="kpi">需求先行</div><b>先回答“为什么需要”</b><p class="muted">避免从个别产品的实现倒推所有 GPU I/O Die 都必须支持。</p></div><div><div class="kpi">硬件边界</div><b>区分 Endpoint 与 Transit</b><p class="muted">本地 GPU 流量与仅经过本节点的转发流量，资源和可靠性要求不同。</p></div></div>
+</section>
+<section class="section" id="scope"><h2>1. 研究对象与术语</h2>
+<p>当前讨论的对象是 GPU I/O Die：计算侧通过 UCIe 与 GPU Compute Die 连接，网络侧提供 Ethernet 端口。计划增加的能力是：外部 Ethernet 数据包从某个端口进入 I/O Die 后，不交付 Compute Die，而是依据转发信息从另一个 Ethernet 端口发出。</p>
+<div class="callout caution"><b>术语约定：</b>本文将目标功能称为 <b>Ethernet Port-to-Port Forwarding</b>（端口间转发），并将 Hairpin 作为项目内简称。传统网络语境中的 hairpin 也可能指流量从同一接口回送，因此后续规格和文档应明确区分 same-port hairpin 与 cross-port forwarding。</div>
+<h3>1.1 两类核心流量</h3>
+<table><thead><tr><th>流量类别</th><th>定义</th><th>处理目标</th></tr></thead><tbody>
+<tr><td>Endpoint Traffic</td><td>目的地为本 GPU 节点的数据</td><td>Ethernet RX → I/O Die → UCIe → Compute Die；反向为 Compute Die → UCIe → Ethernet TX</td></tr>
+<tr><td>Transit Traffic</td><td>本 GPU 节点仅作为路径中的中间节点，数据目的地不是本 GPU</td><td>Ethernet RX → I/O Die 内部转发 → 另一 Ethernet TX，不进入 Compute Die/HBM</td></tr>
+</tbody></table>
+<p>需进一步明确：Transit 是否只做 L2/L3 转发，还是需要理解 Scale-up 传输协议的目的地址、虚拟通道、流控和可靠性语义。不能仅凭“Ethernet 物理接口”推断转发层级。</p>
+</section>
+<section class="section" id="baseline"><h2>2. 当前与新增流量模型</h2>
+<h3>2.1 当前常规双向流量：UCIe↔Ethernet</h3>
+<pre>GPU Compute Die
+      │ UCIe
+      ▼
+┌──────────────────────── GPU I/O Die ────────────────────────┐
+│  UCIe Controller / Adapter → Internal Data Path → Ethernet │
+└─────────────────────────────────────────────────────────────┘
+      │ Ethernet
+      ▼
+External Network</pre>
+<p>现有功能主要包含两条路径：GPU 产生的数据经 UCIe 进入 I/O Die，再由 Ethernet TX 发出；网络到达的数据由 Ethernet RX 接收，经 I/O Die 和 UCIe 交付 GPU。</p>
+<h3>2.2 新增流量：Ethernet↔Ethernet</h3>
+<pre>                 GPU I/O Die
+┌─────────────────────────────────────────────────────┐
+│ Ethernet Port 0                                     │
+│      │ RX                                           │
+│      ▼                                              │
+│  RX Buffer / Parser                                 │
+│      │                                              │
+│      ▼                                              │
+│  Route Lookup / Forwarding Decision                 │
+│      │                                              │
+│      ▼                                              │
+│  Switch Fabric / NoC / Crossbar                     │
+│      │                                              │
+│      ▼                                              │
+│  Egress Queue / TX Buffer                           │
+│      │                                              │
+│      └──────────────────────► Ethernet Port 1 TX    │
+│                                                     │
+│  Transit path bypasses Compute Die and HBM          │
+└─────────────────────────────────────────────────────┘</pre>
+<h3>2.3 三类流量并存</h3>
+<div class="flow"><div><b>RX → UCIe</b>网络到本地 GPU<p class="muted">Endpoint receive</p></div><div><b>UCIe → TX</b>本地 GPU 发往网络<p class="muted">Endpoint transmit</p></div><div><b>RX → TX</b>网络中间转发<p class="muted">Transit forwarding</p></div></div>
+<p>架构评估的关键是三类流量是否共享 RX/TX Buffer、内部 NoC、Crossbar、仲裁器、时钟/电源域和流控资源。若共享，需要分析资源竞争和故障传播；若隔离，需要量化面积、功耗与 SRAM 成本。</p>
+</section>
+<section class="section" id="demand"><h2>3. 应用需求：拓扑与通信模式</h2>
+<p class="lead">拓扑决定节点是否承担转发，通信模式决定转发流量的规模和时序特征。两者必须结合分析。</p>
+<h3>3.1 Clos</h3>
+<pre>GPU / NIC ── Leaf ── Spine ── Leaf ── GPU / NIC</pre>
+<p>传统 Clos 中，非本地目的流量通常由 Leaf/Spine 交换机转发。GPU Endpoint 一般只注入和接收自己的流量，因此 Hairpin 通常不是 GPU I/O Die 的必需能力。例外取决于具体系统是否把部分转发卸载到 Endpoint，不能仅按拓扑名称判断。</p>
+<h3>3.2 2D/3D Torus 与 Mesh</h3>
+<pre>GPU0 ─── GPU1 ─── GPU2
+ │        │        │
+GPU3 ─── GPU4 ─── GPU5
+ │        │        │
+GPU6 ─── GPU7 ─── GPU8
+
+示例路径：GPU0 → GPU1 → GPU2 → GPU5 → GPU8</pre>
+<p>在多跳路由中，中间节点可能需要接收并转发非本地目的数据。若物理链路终止在 GPU I/O Die 的 Ethernet Port，且网络架构规定节点承担转发，则片上 Port-to-Port forwarding 可以避免数据进入 Compute Die 或外部 DRAM/HBM。</p>
+<h3>3.3 Dragonfly</h3>
+<p>传统 Dragonfly 通常由组内/组间 Router 和 Global Link 承担转发，不能直接推导出 GPU Endpoint 必须支持 Hairpin。若采用 Endpoint-based Routing、Direct Connect、交换与直连混合组网，或把部分组间转发卸载到节点，则可能出现 Endpoint Transit 需求。必须逐个方案核实路由职责、节点连接关系和故障域。</p>
+<h3>3.4 Switchless Direct Connect</h3>
+<p>在没有独立电交换机的直连网络中，若端点间并非全互连，中间节点可能承担多跳转发。此类场景是 Endpoint 转发最值得研究的候选方向，但是否采用 Ethernet、RDMA 或专用 Scale-up 协议，以及转发是在 NIC、I/O Die 还是独立 Switch 中完成，仍需依据具体系统资料确认。</p>
+<h3>3.5 AI 通信模式与转发需求</h3>
+<table><thead><tr><th>通信模式</th><th>典型行为</th><th>对 Hairpin 的含义</th></tr></thead><tbody>
+<tr><td>Tensor Parallelism</td><td>GPU 间频繁交换中间结果</td><td>是否多跳取决于 Scale-up 拓扑与路由方式</td></tr>
+<tr><td>Pipeline Parallelism</td><td>阶段间激活值传输</td><td>流量可能呈阶段性突发；不自动意味着中间节点转发</td></tr>
+<tr><td>Data Parallelism / AllReduce</td><td>Reduce、Gather、Scatter 等集合通信</td><td>Ring 算法存在数据沿 Rank 链传播，但算法转发与透明网络 Transit 不是同一概念</td></tr>
+<tr><td>MoE / All-to-All</td><td>Token 在专家间交换</td><td>流量规模可能很大；Clos 下仍可由外部交换机转发</td></tr>
+<tr><td>Torus / Mesh 邻居通信</td><td>多跳邻居或维度路由</td><td>若中间节点承担路由，则存在明确的 Transit 需求</td></tr>
+<tr><td>多 Rail / 混合互联</td><td>不同 Rail 或链路间转发</td><td>取决于是否允许 Endpoint 做 Rail 间转发和负载均衡</td></tr>
+</tbody></table>
+<div class="callout"><b>需求调研必须量化的指标：</b>Transit Traffic 占总流量比例、每节点转发带宽、平均/最大跳数、流量矩阵、突发长度、端口争用、路径不均衡、拥塞传播范围，以及故障后重路由产生的额外流量。</div>
+</section>
+<section class="section" id="cases"><h2>4. 公开产品、专利与论文</h2>
+<p class="muted">本节是启动阶段的候选资料清单。公开专利描述不等于产品已经量产采用；产品白皮书的功能描述也不等于完整披露 RTL、队列和流控实现。后续需逐项核对原文、版本、章节和权利要求。</p>
+<h3>4.1 Google TPU：片上 Router / Port-to-Port Queue</h3>
+<p>候选专利：<a href="https://patents.google.com/patent/US12159225B2/en" target="_blank" rel="noopener">US12159225B2 — Queue allocation in machine learning accelerators</a>。</p>
+<p>该专利可用于研究机器学习加速器内部的硬件路由、端口队列、交叉连接、队列资源分配与 Credit-based Flow Control。其思路与端口到端口转发具有参考价值，尤其是多端口之间通过队列和交换结构建立转发路径。</p>
+<div class="callout caution"><b>证据边界：</b>不能把该专利直接表述为“Google TPU Ethernet Hairpin 产品实现”。TPU ICI 是其专用互联体系；该专利可作为片上网络转发/队列设计参考，但是否采用 Ethernet MAC/PCS、具体产品代际是否实现专利方案，需要另行证实。</div>
+<p>Google TPU 系统架构参考：<a href="https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm" target="_blank" rel="noopener">Google Cloud TPU System Architecture</a>。重点核对 ICI 拓扑、TPU Pod/Slice 连接和数据中心网络边界。</p>
+<h3>4.2 华为昇腾950：UB On-Chip Switch</h3>
+<p>候选资料：<a href="https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf" target="_blank" rel="noopener">《昇腾950 NPU架构白皮书》</a>，重点查看 §4.6.5 / 图4-15（以实际 PDF 版本页码为准）。</p>
+<p>启动阶段资料中提取的设计线索包括：单 IO Die 内多个 UB 端口间的转发、Routing Table 查询、NoC 转发、数据不进入计算 Die，以及转发与本地注入流量共存等。该案例与“IO Die 内部端口间转发”的研究对象接近。</p>
+<div class="callout caution"><b>关键校正：</b>当前可指向的公开资料是昇腾950架构白皮书。不能将其未经核实地归属为“昇腾970已经公开披露的实现”。此外，UB/HiLink 端口协议不等于 Ethernet；应把它作为片上交换架构参考，而不是直接视为 Ethernet Hairpin 的实现证据。端口数、速率、转发端口范围必须回到白皮书图表逐项核对。</div>
+<h3>4.3 NIC 级 Switchless / Passive Fabric Forwarding</h3>
+<p>候选专利：<a href="https://patents.google.com/patent/US20260332512A1/en" target="_blank" rel="noopener">US20260332512A1 — Forwarding for passive fabric</a>。</p>
+<p>该方向关注在没有传统独立交换机的 Fabric 中，由 NIC/Endpoint 承担部分转发职责。可重点研究路由表配置、RDMA/RoCE 或 InfiniBand 数据包处理、NIC 内部转发与主机软件控制边界。</p>
+<div class="callout caution"><b>证据边界：</b>专利公开只能证明申请文件提出了相关方案，不能证明该方案已成为某款量产 NIC 的功能，也不能证明它发生在 GPU I/O Die 内部。应进一步核对申请人、优先权、法律状态、权利要求和实施例。</div>
+<h3>4.4 NIC P2P 转发论文</h3>
+<p>候选论文：<a href="https://www.jstage.jst.go.jp/article/ipsjjip/30/0/30_226/_pdf" target="_blank" rel="noopener">A NIC-driven Architecture for High-speed IP Packet Forwarding on General-purpose Servers</a>。</p>
+<p>可参考 NIC 驱动的包转发、PCIe P2P 数据搬运、CPU/主存旁路和转发时延分析。其系统形态与片上 I/O Die 转发并不相同，适合借鉴数据路径和系统级性能分析方法。</p>
+</section>
+<section class="section" id="compare"><h2>5. 方案对比维度</h2>
+<p>后续不应只比较“是否支持转发”，而要拆解实现机制。建议建立以下对标矩阵，并为每个字段记录原始证据、证据等级和未公开项。</p>
+<table><thead><tr><th>维度</th><th>需要查清的问题</th><th>设计影响</th></tr></thead><tbody>
+<tr><td>转发层级</td><td>L2、L3、RDMA、专用 Scale-up packet，还是协议透明转发？</td><td>Parser、查表字段、状态机复杂度</td></tr>
+<tr><td>Routing</td><td>静态/动态路由；目的地址、端口、路径如何映射？</td><td>查表规模、更新机制、收敛时间</td></tr>
+<tr><td>Fabric</td><td>Crossbar、共享 NoC、分层交换还是专用旁路？</td><td>带宽、时延、仲裁和面积</td></tr>
+<tr><td>Buffer</td><td>Per-port、Per-VC、VOQ、Shared Buffer；是否动态分配？</td><td>SRAM 容量、HOL Blocking、隔离性</td></tr>
+<tr><td>Flow Control</td><td>Credit、PFC、端到端重传如何配合？</td><td>死锁、背压传播、Buffer sizing</td></tr>
+<tr><td>QoS</td><td>Transit 与本地 GPU 流量如何隔离和调度？</td><td>本地流量尾时延与带宽保障</td></tr>
+<tr><td>Reliability</td><td>链路闪断、端口故障、路由更新时如何处理在途包？</td><td>丢包、重复、乱序、事务收敛</td></tr>
+<tr><td>Software</td><td>谁配置路由表？BMC、Host、GPU Driver、Fabric Manager？</td><td>启动顺序、控制面依赖和安全性</td></tr>
+<tr><td>Telemetry</td><td>是否暴露队列占用、拥塞、丢包、转发计数和路径信息？</td><td>运维诊断和自适应路由</td></tr>
+</tbody></table>
+</section>
+<section class="section" id="design"><h2>6. GPU I/O Die 设计问题</h2>
+<h3>6.1 数据路径与资源共享</h3>
+<p>首先确定 Transit Path 与 Endpoint Path 的边界：Ethernet RX 解析后，如何区分本地目的包和转发包？两类流量是否进入同一 Buffer Pool？是否共享 Crossbar/NoC？TX 侧是否共用队列和调度器？</p>
+<h3>6.2 Buffer 与 Head-of-Line Blocking</h3>
+<p>重点比较 Input Queued、Virtual Output Queue（VOQ）、Per-VC Queue 和 Shared Buffer。若采用单一入口 FIFO，不同出口的阻塞流量可能互相形成 HOL Blocking；VOQ 可以改善出口争用，但会增加队列状态和 SRAM/调度成本。共享 Buffer 利用率较高，但必须考虑恶意/异常流量占满资源的风险。</p>
+<h3>6.3 Flow Control 与死锁</h3>
+<p>必须明确链路级流控、内部 Fabric Credit 和端到端重传之间的关系。需要构建 Buffer/Channel Dependency Graph，检查是否存在循环等待；同时分析一个端口的拥塞是否通过共享队列、共享 TC/VC 或 PFC 传播到其他端口，进而影响本地 GPU 的 Request/Response 完成。</p>
+<h3>6.4 QoS 与资源隔离</h3>
+<p>建议至少区分 GPU Endpoint Traffic 与 Transit Traffic 两个资源类别，并评估进一步按业务/VC/优先级拆分的必要性。要有明确的最低保障带宽、最大占用限制、突发整形和拥塞隔离机制，避免 Hairpin 流量挤占 GPU 正常收发资源。</p>
+<h3>6.5 故障与路由更新</h3>
+<p>需研究端口 Link Down、链路闪断、路由表更新、下一跳不可达、拥塞持续和节点重启时的行为。尤其是转发节点本身故障时，谁负责通知 Fabric Manager、如何隔离节点、如何处理已进入 I/O Die 的 Transit packets，以及如何防止新旧路由混用。</p>
+<h3>6.6 软件与控制面</h3>
+<p>路由表由谁生成和下发、如何原子更新、如何回滚、是否需要版本号/epoch、如何验证下一跳和防止环路，均属于芯片方案的一部分。控制面还应提供转发命中计数、每端口/每队列占用、丢包原因和拥塞水位等可观测性。</p>
+</section>
+<section class="section" id="capacity"><h2>7. 带宽与资源初算</h2>
+<p>若沿用当前讨论中的 4×800G Ethernet 端口配置，端口总线速率之和为 3.2 Tb/s（单方向端口容量合计）。这并不自动意味着所有端口同时以线速互相转发；实际内部 Fabric 需求取决于端口转发矩阵、端口是否全双工、是否存在本地注入/接收，以及是否允许过订阅。</p>
+<table><thead><tr><th>核算项</th><th>需要定义的口径</th><th>目的</th></tr></thead><tbody>
+<tr><td>端口总带宽</td><td>端口数 × 单端口速率；TX/RX 分开统计</td><td>建立外部流量上限</td></tr>
+<tr><td>转发矩阵</td><td>每个 ingress 到各 egress 的允许比例</td><td>识别内部热点和冲突</td></tr>
+<tr><td>本地流量预留</td><td>UCIe→Ethernet 与 Ethernet→UCIe 的保障带宽</td><td>避免 Transit 挤占 GPU 流量</td></tr>
+<tr><td>内部 Fabric</td><td>每周期可搬运数据量、仲裁效率、协议开销</td><td>判断是否无阻塞/超额订阅</td></tr>
+<tr><td>Buffer 深度</td><td>链路速率 × 往返流控时延 + burst/调度余量</td><td>满足带宽时延积与突发吸收</td></tr>
+<tr><td>功耗与面积</td><td>SRAM、Crossbar、Parser、路由表、仲裁器</td><td>量化 PPA 代价</td></tr>
+</tbody></table>
+<div class="callout caution"><b>初步量纲检查：</b>4×800G = 3.2 Tb/s 是每个方向的端口速率总和。若所有 4 个端口均可全双工同时收发，外部端口 TX+RX 的合计线速率可达 6.4 Tb/s；但这不是单向内部 Crossbar 必须承载 6.4 Tb/s 的直接结论。单向 Fabric 的需求应根据 ingress→egress 流量矩阵计算，双向独立 Fabric 则分别核算。避免把 TX+RX 汇总值误当成单方向交换带宽。</div>
+</section>
+<section class="section" id="roadmap"><h2>8. 研究路线与交付</h2>
+<table><thead><tr><th>阶段</th><th>研究内容</th><th>交付物</th><th>关键验收问题</th></tr></thead><tbody>
+<tr><td>1. 应用需求</td><td>Clos、Dragonfly、Torus、Mesh、Switchless；TP、PP、DP、MoE 通信映射</td><td>拓扑与流量模型、需求矩阵</td><td>哪些场景真的产生 Endpoint Transit？流量规模多大？</td></tr>
+<tr><td>2. 公开方案</td><td>Google TPU、华为昇腾、NIC/SmartNIC、专利和论文</td><td>资料库、原文证据、功能对标表</td><td>哪些是产品事实，哪些只是专利实施例？</td></tr>
+<tr><td>3. 架构拆解</td><td>Routing、Buffer、NoC、Crossbar、Flow Control、QoS、RAS</td><td>数据通路图、资源模型、机制对比</td><td>各方案如何避免 HOL、死锁和资源争用？</td></tr>
+<tr><td>4. 本方案设计</td><td>结合端口数/速率、UCIe 带宽、NoC、SRAM 与功耗预算</td><td>候选架构、PPA 估算、风险清单</td><td>需要全功能 Switch，还是有限 Port-to-Port 转发？</td></tr>
+<tr><td>5. 趋势与建议</td><td>Network-aware Endpoint、可编程转发、拓扑协同</td><td>技术路线建议与产品边界</td><td>哪些功能应做成硬件固定能力，哪些交给软件？</td></tr>
+</tbody></table>
+<h3>第一阶段建议重点回答的量化问题</h3>
+<ol><li>不同拓扑下，节点的平均和最大转发跳数是多少？</li><li>每个 GPU Endpoint 的 Transit 带宽占总 Ethernet 带宽的比例是多少？</li><li>Transit 流量是否与 GPU 注入/接收流量在时间上重叠？</li><li>是否需要跨端口任意转发，还是只需受限的固定映射？</li><li>如果没有 Hairpin，替代方案是增加外部 Switch、改变拓扑，还是让 GPU/Host 软件参与转发？其成本是多少？</li></ol>
+</section>
+<section class="section" id="conclusion"><h2>9. 阶段性判断</h2>
+<ol><li><b>功能有明确候选场景，但不是所有 GPU 网络都需要。</b>多跳 Torus/Mesh、Switchless Direct Connect 和部分 Endpoint-based Routing 最值得优先研究；传统 Clos 通常由外部交换机完成转发。</li><li><b>Google 与华为资料可提供片上转发机制参考，但协议不可混为一谈。</b>Google TPU 的 ICI 与 Ethernet 不等同；昇腾950 UB On-Chip Switch 与 Ethernet Port-to-Port 也不等同。</li><li><b>芯片设计核心是资源共享与隔离。</b>关键不只是 RX→TX 的数据路径，而是 Buffer、NoC、仲裁、流控和 QoS 如何保证 Transit 不影响本地 GPU 业务。</li><li><b>不宜一开始就实现完整 Ethernet Switch。</b>先由应用模型确定转发层级、转发矩阵和带宽需求，再决定是否需要动态路由、VOQ、多 VC、拥塞管理等能力。</li></ol>
+<div class="callout"><b>下一阶段工作：</b>深入完成应用需求调研，针对 Dragonfly、2D/3D Torus、Mesh、Switchless Direct Connect 建立节点连接图、路由规则、流量矩阵和每节点 Transit 带宽模型。此阶段不急于定 RTL 架构。</div>
+</section>
+<section class="section" id="sources"><h2>参考资料与证据边界</h2>
+<ol class="source">
+<li><a href="https://patents.google.com/patent/US12159225B2/en" target="_blank" rel="noopener">Google Patents — US12159225B2, Queue allocation in machine learning accelerators</a>。用于研究队列分配、片上路由和端口队列机制；不直接证明 TPU Ethernet Hairpin 产品实现。</li>
+<li><a href="https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm" target="_blank" rel="noopener">Google Cloud — TPU System Architecture</a>。用于核对 TPU ICI 拓扑及系统网络边界。</li>
+<li><a href="https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf" target="_blank" rel="noopener">Huawei — 昇腾950 NPU架构白皮书</a>。重点核对 §4.6.5 / 图4-15；端口规格与转发细节以原始 PDF 为准。</li>
+<li><a href="https://patents.google.com/patent/US20260332512A1/en" target="_blank" rel="noopener">Google Patents — US20260332512A1, Forwarding for passive fabric</a>。用于研究 NIC/Endpoint 级 Passive Fabric Forwarding；专利披露不等于量产产品事实。</li>
+<li><a href="https://www.jstage.jst.go.jp/article/ipsjjip/30/0/30_226/_pdf" target="_blank" rel="noopener">A NIC-driven Architecture for High-speed IP Packet Forwarding on General-purpose Servers</a>。用于参考 NIC 驱动的包转发和 P2P 数据路径。</li>
+</ol>
+<p class="muted">证据纪律：后续每项结论标注为“已验证事实 / 合理推断 / 待验证假设”；尽可能给出原文页码、章节、图号或专利权利要求。若公开资料未披露队列深度、仲裁算法、流控细节或实际产品代际，应明确写为“未公开”，不得用架构常识补成产品事实。</p>
+</section>
+</main></div>
+<footer class="footer">GPU I/O Die Architecture Research · 2026-12-12 · 本文为持续更新的研究主文档，后续细节分析和证据补充将逐步并入。</footer>
+</body></html>
