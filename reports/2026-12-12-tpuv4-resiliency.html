@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TPUv4 超算韧性｜论文分析与业界对标</title><style>
+:root{color-scheme:light;--ink:#172935;--sub:#455b65;--line:#d9e5e8;--paper:#fff;--tint:#eff7f7;--accent:#12686b}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f8;color:var(--ink);font:16px/1.82 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:30px 22px 72px}header{padding:30px 36px;background:#173642;color:#fff;border-radius:12px}header p{color:#daedf0;margin-bottom:0}header a{color:#a9e8ec}
+h1{font-size:clamp(30px,4.9vw,47px);line-height:1.2;margin:0 0 13px;letter-spacing:-.025em}nav{display:flex;gap:18px;flex-wrap:wrap;padding:15px 3px}
+section{background:var(--paper);padding:25px 36px 33px;margin-bottom:19px;border:1px solid var(--line);border-radius:12px}
+h2,h3,h4,h5,h6{line-height:1.45;scroll-margin-top:1.2rem}h2{font-size:1.63rem;border-bottom:1px solid var(--line);padding-bottom:.4em;margin:1.5em 0 .8em}h2:first-child{margin-top:.2em}h3{font-size:1.33rem;margin-top:1.55em}
+h4{font-size:1.24rem;color:#0c595d;margin:2rem 0 .65rem}h5{font-size:1.1rem;margin:1.45rem 0 .55rem}h6{font-size:1.015rem;margin:1.15rem 0 .5rem}small{color:var(--sub);font-size:.68em;margin-left:.45em;font-weight:500}
+p{margin:.65em 0 1em}li+li{margin-top:.38em}a{color:#07585e;text-underline-offset:3px;overflow-wrap:anywhere}
+.lead{font-size:1.2rem;font-weight:650}.source{font-size:.88em;color:var(--sub)}.note{background:var(--tint);border-left:4px solid var(--accent);padding:12px 16px;margin:1.2rem 0}
+table{border-collapse:collapse;width:100%;margin:1em 0 1.3em;font-size:.935em}th,td{border:1px solid var(--line);padding:9px 12px;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{background:#e9f3f4}tbody tr:nth-child(even){background:#f7fafb}caption{caption-side:top;text-align:left;font-weight:650;margin:0 0 .45em}
+figure{margin:1.5rem 0;padding:14px;border:1px solid var(--line);border-radius:8px;background:#fcfdfd;scroll-margin-top:1rem}figure img{max-width:100%;height:auto;margin:auto;display:block}figcaption{margin-top:.65em;color:var(--sub);font-size:.92em}code{background:#edf3f5;padding:2px 4px;border-radius:3px;overflow-wrap:anywhere}.refs{font-size:.92em}
+@media(max-width:630px){main{padding:12px 8px 35px}header,section{padding:17px 13px}td,th{padding:5px;font-size:.86em}figure{padding:6px}}
+@media print{body{background:#fff}main{max-width:none;padding:0}header,section{border:none;padding:0}header{color:#172935;background:#fff}header p,header a{color:#172935}nav{display:none}figure,tr{break-inside:avoid}}
+</style></head><body><main><header><h1>TPUv4 超算韧性</h1><p>论文分析与业界对标 · NSDI ’24 · <a href="https://www.usenix.org/conference/nsdi24/presentation/zu">USENIX 论文主页</a> · <a href="https://www.usenix.org/system/files/nsdi24-zu.pdf">原文 PDF</a></p></header><nav aria-label="目录"><a href="#analysis">研究报告</a></nav><section id="analysis">
+<h2>一、这篇论文要解决什么问题</h2>
+<p class="lead">在 4,096 芯片的训练 Pod 中，怎样让一个需要固定形状和固定规模的同步训练作业，尽可能拿到足够的健康资源，并在故障后自动恢复？</p>
+<ol><li><strong>规模放大故障。</strong>同步训练采用静态分片和成组调度，一个必需进程退出就可能让全作业中断。论文关注系统可用性和训练有效产出。若将 1,024 台主机抽象为独立且每台 99.9% 可用，全部同时可用的概率约为 36%，可直观解释静态大切片的脆弱性。这个演算是本文解读的简化模型，未用于复算论文的 99.98%。</li>
+<li><strong>健康资源有空间碎片。</strong>静态 Torus 中即使空闲芯片足够，也可能凑不出连续矩形及所需健康链路。作业进入、退出和维护还会不断改变碎片位置。</li>
+<li><strong>不同故障需要不同恢复粒度。</strong>机器或 TPU 异常会让计算参与者消失。OCS 不可用时计算芯片还在，但跨 Cube 连线按固定位置成组缺失。若按同一种方式下线，局部互联故障可能让整个 Pod 的 Cube 都难以调度。</li></ol>
+<p class="source">依据：原文 §1、§2.1–§2.2、§4.2，会议页 761–763、769–770。文中页码均采用会议印刷页码，PDF 因带封面而从第 2 页对应 p.761。</p>
+<h2>二、业界有类似方案吗</h2>
+<table><thead><tr><th>方案及公开证据</th><th>与 TPUv4 的共同点</th><th>机制与边界</th></tr></thead><tbody>
+<tr><td>MIT / Meta 等 <a href="https://www.usenix.org/conference/nsdi23/presentation/wang-weiyang">TopoOpt（NSDI ’23）</a>，<a href="https://people.csail.mit.edu/zhizhenzhong/papers/2023_NSDI_TopoOpt.pdf#page=29">原型转发表实现</a></td><td>可重构互联、优化拓扑和路由；中间服务器 NIC 可承载 transit RDMA 流量。对 Ethernet↔Ethernet 过路最直接的对照。</td><td>以分布式训练的流量与并行策略为输入联合优化。原型在中间服务器用 TC flower 配置硬件转发，目的 MAC 改写为下一跳。其论文验证口径属于研究原型，TPUv4 文中则给出规模化生产运维数据。</td></tr>
+<tr><td>Fujitsu <a href="https://www.fujitsu.com/global/documents/about/resources/publications/technicalreview/topics/article005.pdf">Fugaku / Tofu Interconnect D</a>，<a href="https://www.fujitsu.com/global/imagesgig5/the-tofu-interconnect-d-for-supercomputer-fugaku.pdf#page=8">逻辑 rank 映射，第 8 页</a></td><td>直接互联的多维网络上，通过逻辑拓扑与物理资源解耦避开离线节点。</td><td>在固定的 6D mesh/torus 子网中构造 3D Torus rank 映射。可比点是保住作业可分配形状，TPUv4 则借助 OCS 直接重接 Cube 边界。</td></tr>
+<tr><td>NVIDIA <a href="https://docs.nvidia.com/dgx/dgxgb300nvl72-2-release-notes/known-issues.html">GB300 NVL72 2.0.0 发布说明</a>、<a href="https://docs.nvidia.com/nemo-framework/user-guide/25.07/resiliency.html">NeMo Resiliency</a></td><td>平台有互联恢复与训练恢复两个层次。</td><td>GB300 文档直接确认 Adaptive Bandwidth Mode、NVLink 重训练及 GPU 分区复位后的恢复条件。NeMo 文档描述故障后从 checkpoint 继续。所引资料支持这两类机制，未给出 OCS 式逻辑 Cube 重组或 TPUv4 式逐 TPU 过路机制。</td></tr>
+<tr><td>华为云 <a href="https://support.huaweicloud.com/intl/en-us/usermanual-standard-modelarts/develop-modelarts-14191.html">ModelArts Snt9b23 / HCCL Operator Re-execution</a></td><td>互联异常后利用替代路径，恢复通信进度。</td><td>参数面一侧 Die 永久断链时可经 SIO 借另一 Die 链路。超节点超平面 L1→L2 断链使用交换机 BGP 路径切换，配合 HCCL 算子重执行。文档限定专属资源池、软件版本、PyTorch 预置镜像和全 PU 分配。公开文档所述机制适用于 Snt9b23。</td></tr>
+</tbody></table>
+<h2>三、TPUv4 怎样解决</h2>
+<table><thead><tr><th>故障或约束</th><th>处理动作</th><th>对作业的影响</th></tr></thead><tbody>
+<tr><td>坏机器、TPU ASIC、PCIe 或其他严重硬件症状</td><td>healthd 或 libtpunet 上报，Borg 将相关资源标记不可用。对已受影响作业，必要时驱逐、排队，另择健康 Cube，Pod Manager 通过 OCS 重接同一逻辑形状。坏件走维修与 QA。</td><td>尽可能先保存 checkpoint，重新调度后从最近 checkpoint 恢复。</td></tr>
+<tr><td>链路瞬时传输错误</td><td>ICI 可靠数据层按链路自动重传、有序交付、信用流控。已启用链路一端失效时对端也下线。</td><td>物理传输出错可由链路级重传吸收；链路层 Down 属于另一条处理路径。</td></tr>
+<tr><td>单根 ICI 长时异常或维修</td><td>Pod Manager 协调 drain，供后续作业分配时排除该链路。联动两端验证修复；若恢复作业所需通信仍受影响，调度器可换健康 Cube。</td><td>可保留满足链路条件的 TPU 计算资源。原文未说明对一条正承载有效流量的坏链路，既有会话如何原地迁移路由。</td></tr>
+<tr><td>OCS 不可用</td><td>每个 Cube 在对应面上损失相同 <code>{dim,index}</code> 位置的接入，构成周期性故障。libtpunet 在建网阶段下装利用 WFR 绕过缺边的静态路由。</td><td>能以降级拓扑启动或重调度，保住健康 TPU 的可用性。§4 明确转发表在作业生命周期内固定。</td></tr>
+</tbody></table>
+<div class="note"><strong>例子（原图 11）</strong>　若 DOR 按 X→Y 走，源节点所在行的一跳 X 链路已坏，可以先沿 Y 移到相邻行，再沿 X 绕过，最后用 Y 回到目标所在行，得到 yXY。中间 TPU 要接收来自一个 ICI 端口的包并从另一个端口发出。OCS 完成物理端口配对，本身看不到报文目的地址。三维示例 xyZYX 的约束是前置维度顺序与主 DOR 相反，论文称在这一约束下两个 VC 可实现无死锁，未公开微架构细节。<a href="https://www.usenix.org/system/files/nsdi24-zu.pdf#page=11">看原图 11</a>。</div>
+<p>路由选择在离线用 ILP 完成。DOR 平局和 WFR 产生多条候选路径，ILP 在链路容量约束下最大化指定流量模式的并发可承载量，通常以 all-to-all 为主，增加约束照顾其他集合通信。每个源宿对只能选一条路径。通过故障的平移对称性缩小计算规模，建网时将实际故障映射到缓存里的标准情形。</p>
+<table><thead><tr><th>论文数据</th><th>应该怎样理解</th></tr></thead><tbody>
+<tr><td>99.98% 系统可用性；约 1% 训练作业遇到硬件停机</td><td>作者报告的生产观测。§2 与 Fig. 1 将可用性与可调度作业规模及 OCS 故障容忍联系在一起。论文没有完整披露 99.98% 的采样分母、统计窗和独立复算方法，不能作为训练不中断率或故障恢复时延。</td></tr>
+<tr><td>95% 作业选择启用容错路由；八个月样本一般少于 2% 的作业当时实际处于容错路由</td><td>使用资格与故障态实际使用率的统计口径不同（§5.3、图 14）。</td></tr>
+<tr><td>单 OCS 不可用时，三种切片 all-to-all 保留 92.2%、101.7%、98.8%；模型步时增加 0.5%–8.6%</td><td>表 2 测微基准，表 3 测不同模型及拓扑。101.7% 来自该样本的等长路径选取与负载均衡，不能外推为一般性能增益。最近邻通信在某些受影响路径上的吞吐损失可达文中所述 50%。</td></tr>
+</tbody></table>
+<h3>遗留限制和对 IO-Die 的含义</h3>
+<ul><li><strong>作业内动态切换仍是空白。</strong> §3.1、§3.5、§4 和 §7 合起来可确认已部署能力以链路重传、会话建立时安装路由、作业重调度为主。文中未提供正在飞行的 RDMA 事务在改路时如何 drain、去重、保证顺序，亦未提供 restart 的 P95/P99、checkpoint 损失或链路闪断时序；毫秒量级 MEMS 切换时间并非端到端恢复时间。</li>
+<li><strong>故障覆盖有限。</strong>数据重点是一个 OCS 不可用所致的规则缺边。多 OCS、随机多链路、使图分区的故障、同时失去多个 Cube 时，替代路径和健康备用算力都可能不足。小故障也可能挤占整个 64-TPU Cube 的多 Cube 调度资源。</li>
+<li><strong>两 VC 的结论只约束所述 WFR。</strong>Ethernet IO-Die 上还要独立推导链路队列、优先级、PFC 或信用、E2E Retry 以及 Request/Response 的资源依赖图，无法据本文直接定 TC 数量。ICI 原文还采用作业独占链路，未覆盖共享 Ethernet 上本地注入与过路流量的相互背压。</li>
+<li><strong>对 GPU IO-Die 的设计含义。</strong>图 4、§2.3 和 §4 提供了加速器端点承担多跳转发的量产案例。对拟采用 Torus 的 GPU 系统，正常多跳和坏边绕行都需要健康中间节点转发。若使用 Ethernet，可以将端口间过路与本地注入／终结共同纳入排队、背压、缓存与出口仲裁验证。采用独立交换芯片承担转发的系统，则应按其真实拓扑重新判断端点是否需要承担过路。</li></ul>
+<p class="source">原文主要定位：§2.3、图 4（p.764）；§3、图 5（pp.765–768）；§4、图 9–11、表 2（pp.769–770）；§5、图 12–14、表 3（pp.771–772）；§7（p.772）。</p>
+</section></main></body></html>
